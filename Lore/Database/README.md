@@ -1,19 +1,17 @@
 # Project Notes storage
 
 Use the existing PostgreSQL server, database `hiileikehome_db`, and schema `lore`.
-The application connects using the shared `hiileike` PostgreSQL login.
+Hiileike Home connects as `hiileikehome_app`, which owns its Lore and Planner schemas. PostgreSQL grants that role access to `hiileikehome_db` alone among the application databases. Authentik uses `authentik_app` and Nextcloud uses `oc_admin`, each scoped to its own database.
 
 ## Server configuration
 
-The existing `Lore__DataDirectory=/lore-data` setting remains the attachment
-directory. Reuse the existing Compose `POSTGRES_PASSWORD` variable for the
-`hiileike` login.
+The existing `Lore__DataDirectory=/lore-data` setting remains the attachment directory. Set the Home password in the server's private Compose environment file. The PostgreSQL administrator password is reserved for administrative tasks and host-side backups.
 
-Add one entry to the existing `blazor-app.environment` list:
+Set these values in the `blazor-app` environment:
 
 ```yaml
-- Lore__Database__Username=${POSTGRES_USER:?Set POSTGRES_USER}
-- Lore__Database__Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+Lore__Database__Username: hiileikehome_app
+Lore__Database__Password: ${HIILEIKE_HOME_DB_PASSWORD:?Set the Home database password}
 ```
 
 The defaults are host `postgresql`, port `5432`, database `hiileikehome_db`, and
@@ -81,16 +79,12 @@ ports. Desktop clients use an SSH tunnel to the server's loopback ports.
 | Main host | localhost |
 | Main port | 5434 |
 | Database | hiileikehome_db |
-| Database username | hiileike |
+| Database username | hiileike (administration) |
 | SSH host while at home | 192.168.1.9 |
 | SSH port | 22 |
 | SSH username | hiileike |
 
-The main PostgreSQL service publishes `127.0.0.1:5434:5432`. ConceptDb currently
-uses LAN port 5433. A future switch to `127.0.0.1:5433:5432` would give it the
-same SSH access pattern. Port `5432` on the server's LAN address belongs to a
-separate PostgreSQL installation. Access away from home requires a VPN or a
-separately configured remote SSH endpoint.
+The main PostgreSQL service publishes `127.0.0.1:5434:5432`. Port `5432` on the server's LAN address belongs to a separate PostgreSQL installation. Access away from home requires a VPN or a separately configured remote SSH endpoint.
 
 ## Tables and relationships
 
