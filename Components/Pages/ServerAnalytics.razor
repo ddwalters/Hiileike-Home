@@ -20,33 +20,27 @@
             <div class="data-label"><span data-icon="clock" aria-hidden="true"></span><span id="analytics-status" role="status">Loading server readings…</span></div>
         </header>
         <section aria-label="Server at a glance" class="summary">
-            <a class="summary-tile" href="/analytics#analytics/storage">
+            <a class="summary-tile" href="#storage">
                 <span class="summary-label"><span class="summary-icon rose" data-icon="drive" aria-hidden="true"></span>Storage used</span>
                 <span class="summary-value"><strong id="summary-used">—</strong><span id="summary-total"></span></span>
                 <span class="summary-note" id="summary-free"></span>
             </a>
-            <a class="summary-tile" href="/analytics#analytics/services">
+            <a class="summary-tile" href="#services">
                 <span class="summary-label"><span class="summary-icon green" data-icon="pulse" aria-hidden="true"></span>Service health</span>
                 <span class="summary-value"><strong id="summary-services">—</strong><span> running</span></span>
                 <span class="summary-note" id="summary-service-issues"></span>
             </a>
-            <a class="summary-tile" href="/analytics#analytics/maintenance">
+            <a class="summary-tile" href="#maintenance">
                 <span class="summary-label"><span class="summary-icon amber" data-icon="shield" aria-hidden="true"></span>Maintenance</span>
                 <span class="summary-value"><strong id="summary-maintenance">—</strong><span> open notices</span></span>
                 <span class="summary-note" id="summary-security"></span>
             </a>
-            <a class="summary-tile" href="/analytics#analytics/maintenance/backups">
+            <a class="summary-tile" href="#backups">
                 <span class="summary-label"><span class="summary-icon cyan" data-icon="backup" aria-hidden="true"></span>Last backup</span>
                 <span class="summary-value"><strong id="summary-backup">—</strong></span>
                 <span class="summary-note" id="summary-backup-note"></span>
             </a>
         </section>
-
-        <nav class="section-nav" aria-label="Analytics sections">
-            <a href="/analytics#analytics/storage" data-section-link="storage" aria-current="page"><span data-icon="drive" aria-hidden="true"></span>Storage</a>
-            <a href="/analytics#analytics/services" data-section-link="services"><span data-icon="pulse" aria-hidden="true"></span>Services</a>
-            <a href="/analytics#analytics/maintenance" data-section-link="maintenance"><span data-icon="wrench" aria-hidden="true"></span>Maintenance</a>
-        </nav>
 
         <section id="storage" class="analytics-section" aria-labelledby="storage-section-title">
             <div class="storage-grid">
@@ -62,31 +56,16 @@
                     <div id="storage-breakdown"></div>
                 </article>
             </div>
-            <div class="storage-grid storage-support">
-                <article class="panel">
-                    <div class="panel-heading history-heading"><div><h2>Storage trend</h2><p id="history-note">Waiting for recorded measurements.</p></div><div class="segmented" aria-label="Storage trend time range"><button type="button" data-range="7">7d</button><button type="button" data-range="30" aria-pressed="true">30d</button><button type="button" data-range="90">90d</button></div></div>
-                    <canvas id="history-chart" class="history-chart" role="img"></canvas>
-                </article>
-                <article class="panel">
-                    <div class="panel-heading"><div><h2>Drive readings</h2><p id="drive-note">Host sensors and latest SnapRAID log.</p></div><span class="panel-icon" data-icon="drive" aria-hidden="true"></span></div>
-                    <div class="drive-list" id="drive-list"></div>
-                </article>
-            </div>
         </section>
 
-        <section id="services" class="analytics-section" aria-labelledby="services-section-title" hidden>
+        <section id="host-resources" class="analytics-section" aria-labelledby="host-resources-title">
             <article class="panel host-panel">
-                <div class="panel-heading"><div><h2>Host resources</h2><p id="health-timestamp">Waiting for host readings.</p></div><span class="panel-icon" data-icon="server" aria-hidden="true"></span></div>
+                <div class="panel-heading"><div><h2 id="host-resources-title">Host resources</h2><p id="health-timestamp">Waiting for host readings.</p></div><span class="panel-icon" data-icon="server" aria-hidden="true"></span></div>
                 <div class="host-metrics" id="host-metrics"></div>
             </article>
-            <article class="panel service-panel">
-                <div class="panel-heading"><div><h2 id="services-section-title">Service health</h2><p>Expand a service for recent checks and its latest report.</p></div><span class="panel-icon" data-icon="pulse" aria-hidden="true"></span></div>
-                <div id="service-filters" class="filters" aria-label="Filter services"></div>
-                <div id="service-list" class="report-list"></div>
-            </article>
         </section>
 
-        <section id="maintenance" class="analytics-section" aria-labelledby="maintenance-section-title" hidden>
+        <section id="maintenance" class="analytics-section" aria-labelledby="maintenance-section-title">
             <div class="maintenance-grid">
                 <article class="panel">
                     <div class="panel-heading"><div><h2 id="maintenance-section-title">Updates &amp; notices</h2><p id="maintenance-timestamp">Waiting for maintenance checks.</p></div><span class="panel-icon" data-icon="shield" aria-hidden="true"></span></div>
@@ -95,9 +74,17 @@
                 </article>
                 <article class="panel" id="backups" tabindex="-1">
                     <div class="panel-heading"><div><h2>Backups</h2><p>Job status and restore verification.</p></div><span class="panel-icon" data-icon="backup" aria-hidden="true"></span></div>
-                    <div class="drive-list" id="backup-list"></div>
+                    <div class="backup-list" id="backup-list"></div>
                 </article>
             </div>
+        </section>
+
+        <section id="services" class="analytics-section" aria-labelledby="services-section-title">
+            <article class="panel service-panel">
+                <div class="panel-heading"><div><h2 id="services-section-title">Service health</h2><p>Expand a service for recent checks and its latest report.</p></div><span class="panel-icon" data-icon="pulse" aria-hidden="true"></span></div>
+                <div id="service-filters" class="filters" aria-label="Filter services"></div>
+                <div id="service-list" class="report-list"></div>
+            </article>
         </section>
     </div>
 </div>

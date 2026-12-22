@@ -39,13 +39,10 @@ export function mount(root) {
     }
   }
 
-  const sections = ["storage", "services", "maintenance"];
   const colors = ["var(--rose)", "var(--amber)", "var(--violet)", "var(--green)"];
-  const symbols = { Minecraft: "game", Docker: "box", Other: "cloud", Security: "shield", Backups: "backup", Upkeep: "wrench" };
+  const symbols = { Minecraft: "game", Docker: "box", Other: "cloud", Security: "shield", Backups: "backup", Updates: "wrench", Upkeep: "wrench" };
   const statuses = { healthy: "Healthy", degraded: "Degraded", offline: "Offline", running: "Running" };
-  const rangeButtons = root.querySelectorAll("[data-range]");
   let data = { health: null, storage: null, maintenance: null };
-  let range = 30;
   let refreshing = false;
 
   const escape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -104,7 +101,6 @@ export function mount(root) {
       byId("donut-percent").textContent = "—";
       byId("capacity-legend").innerHTML = "";
       byId("storage-breakdown").innerHTML = empty("Waiting for the storage scan.");
-      drawHistory();
       return;
     }
 
@@ -144,73 +140,6 @@ export function mount(root) {
         <summary class="breakdown-summary">${swatch(group.color)}<span class="breakdown-name"><strong>${escape(group.name)}</strong></span><span class="bytes">${bytes(group.bytes)}</span>${chevron}</summary>
         <div class="storage-expand">${children}</div></details>`;
     }).join("") + (storage.scanErrors ? empty("Some entries were unreadable. Unattributed space is included in Other used space.") : ""));
-    drawHistory();
-  }
-
-  function drawHistory() {
-    const canvas = byId("history-chart");
-    const note = byId("history-note");
-    const cutoff = Date.now() - range * 86400000;
-    const points = (data.health?.poolHistory ?? data.storage?.history ?? []).filter((point) => Date.parse(point.at) >= cutoff);
-    canvas.hidden = points.length < 2;
-    if (canvas.hidden) {
-      note.textContent = "The trend appears after two readings. Storage is sampled every 30 minutes.";
-      return;
-    }
-    const start = Date.parse(points[0].at), end = Date.parse(points.at(-1).at);
-    const minutes = Math.max(1, Math.round((end - start) / 60000));
-    const duration = minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.round(minutes / 60)} hr` : `${Math.round(minutes / 1440)} days`;
-    const change = Math.abs(points.at(-1).used - points[0].used);
-    note.textContent = `${points.length} readings · ${duration} recorded${change < 1e9 ? " · less than 1 GB change" : ""}`;
-    if (!canvas.clientWidth) return;
-    const width = canvas.clientWidth, height = canvas.clientHeight;
-    const scale = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(scale, scale);
-    const used = points.map((point) => point.used / 1e12);
-    const min = Math.min(...used), max = Math.max(...used);
-    const pad = Math.max((max - min) * .15, .005);
-    const x1 = 55, x2 = width - 10, y1 = 12, y2 = height - 25;
-    const coordinates = points.map((point, index) => [
-      x1 + (x2 - x1) * (Date.parse(point.at) - start) / Math.max(end - start, 1),
-      y2 - (y2 - y1) * (used[index] - min + pad) / (max - min + 2 * pad),
-    ]);
-    ctx.font = "11px system-ui";
-    ctx.textBaseline = "middle";
-    for (let index = 0; index <= 2; index++) {
-      const y = y1 + (y2 - y1) * index / 2;
-      ctx.beginPath();
-      ctx.strokeStyle = "#303946";
-      ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
-      ctx.stroke();
-      ctx.fillStyle = "#a0aabb";
-      ctx.fillText(`${(max + pad - (max - min + 2 * pad) * index / 2).toFixed(max - min < .1 ? 3 : 2)} TB`, 0, y);
-    }
-    ctx.beginPath();
-    for (const [index, [x, y]] of coordinates.entries()) {
-      if (index === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = "#ed8992";
-    ctx.lineWidth = 2;
-    ctx.lineJoin = "round";
-    ctx.stroke();
-    ctx.fillStyle = "#ed8992";
-    for (const [x, y] of [coordinates[0], coordinates.at(-1)]) {
-      ctx.beginPath();
-      ctx.arc(x, y, 2.5, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-    ctx.fillStyle = "#a0aabb";
-    const labelOptions = minutes < 1440 ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" };
-    ctx.fillText(new Date(start).toLocaleString(undefined, labelOptions), x1, height - 9);
-    ctx.textAlign = "right";
-    ctx.fillText(new Date(end).toLocaleString(undefined, labelOptions), x2, height - 9);
-    canvas.setAttribute("aria-label", `Storage used from ${used[0].toFixed(2)} to ${used.at(-1).toFixed(2)} terabytes`);
   }
 
   function reportRow(key, name, meta, symbol, state, label, detail) {
@@ -257,7 +186,7 @@ export function mount(root) {
     return `<div><span>${escape(label)}</span><strong>${escape(value)}</strong>${meter}</div>`;
   }
 
-  function driveRow(name, subtitle, state, value) {
+  function backupRow(name, subtitle, state, value) {
     return `<div><span><strong>${escape(name)}</strong><small>${escape(subtitle)}</small></span>${statusBadge(state, value)}</div>`;
   }
 
@@ -277,7 +206,8 @@ export function mount(root) {
   }
 
   function notices() {
-    return [...(data.maintenance?.notices ?? []), ...services().flatMap(serviceNotice)];
+    return [...(data.maintenance?.notices ?? []), ...services().flatMap(serviceNotice)]
+      .sort((first, second) => Number(second.state === "offline") - Number(first.state === "offline"));
   }
 
   function renderHealth() {
@@ -309,55 +239,11 @@ export function mount(root) {
     byId("summary-backup").textContent = backup?.lastBackup ? relative(backup.lastBackup) : "—";
     byId("summary-backup-note").textContent = covered ? "Lore and Planner present" : "Coverage unverified";
     byId("backup-list").innerHTML = backup ? [
-      driveRow("Latest completed backup", date(backup.lastBackup), covered ? "healthy" : "degraded", covered ? "Archive listed" : "Unverified"),
-      driveRow("Last verified restore", date(backup.lastRestore), backup.lastRestore ? "healthy" : "degraded", backup.lastRestore ? "Recorded" : "Unrecorded"),
-      driveRow("Next scheduled backup", backup.nextBackup || "Unavailable", "neutral", backup.nextBackup ? "Scheduled" : "Unknown"),
+      backupRow("Latest Lore / Planner archive", date(backup.lastBackup), covered ? "healthy" : "degraded", covered ? "Archive listed" : "Unverified"),
+      backupRow("Last verified Lore / Planner restore", date(backup.lastRestore), backup.lastRestore ? "healthy" : "degraded", backup.lastRestore ? "Recorded" : "Unrecorded"),
+      backupRow("Next Lore / Planner backup", backup.nextBackup || "Unavailable", "neutral", backup.nextBackup ? "Scheduled" : "Unknown"),
     ].join("") : empty("Backup readings unavailable.");
-    const driveReadings = maintenance?.drives;
-    if (driveReadings?.snapraidLogAt) {
-      const parity = driveReadings.snapraidPassed === true ? "Last sync and scrub passed"
-        : driveReadings.snapraidPassed === false ? "SnapRAID reported an error" : "Latest SnapRAID log";
-      byId("drive-note").textContent = parity + " · " + date(driveReadings.snapraidLogAt);
-    } else {
-      byId("drive-note").textContent = "SnapRAID log unavailable";
-    }
-    byId("drive-list").innerHTML = driveReadings?.devices.length ? driveReadings.devices.map((row) => {
-      const details = [];
-      if (row.smartAt) {
-        const stale = Date.now() - Date.parse(row.smartAt) > 90 * 60000;
-        details.push(`${stale ? "Stale SMART sample" : "SMART sampled"} · ${relative(row.smartAt)}`);
-        if (row.criticalWarnings?.length) details.push("Critical warning reported");
-        else if (Array.isArray(row.criticalWarnings)) details.push("No NVMe critical warnings");
-        if (row.pendingSectors != null) details.push(`${row.pendingSectors} pending sectors`);
-        if (row.uncorrectableSectors != null) details.push(`${row.uncorrectableSectors} uncorrectable sectors`);
-      } else {
-        details.push("No SMART sample available");
-      }
-      const attention = row.criticalWarnings?.length || row.pendingSectors || row.uncorrectableSectors;
-      return driveRow(row.name, details.join(" · "), attention ? "degraded" : "neutral", row.temperature == null ? "Unavailable" : row.temperature + "°C");
-    }).join("")
-      : empty("No readable host drive measurements.");
     renderReports("notice", alerts);
-  }
-
-  function route() {
-    const [page, requestedSection, anchor] = location.hash.slice(1).split("/");
-    const section = page === "analytics" && sections.includes(requestedSection) ? requestedSection : "storage";
-    for (const id of sections) byId(id).hidden = id !== section;
-    for (const link of root.querySelectorAll("[data-section-link]")) {
-      if (link.dataset.sectionLink === section) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    }
-    const backups = byId("backups");
-    const showBackups = section === "maintenance" && anchor === "backups";
-    backups.classList.toggle("is-target", showBackups);
-    if (showBackups) {
-      backups.focus({ preventScroll: true });
-      backups.scrollIntoView({ block: "nearest" });
-    } else {
-      window.scrollTo(0, 0);
-    }
-    if (section === "storage") drawHistory();
   }
 
   async function refresh() {
@@ -385,10 +271,7 @@ export function mount(root) {
       const storageChanged = changed("storage"), healthChanged = changed("health"), maintenanceChanged = changed("maintenance");
       data = next;
       if (storageChanged) renderStorage();
-      if (healthChanged) {
-        renderHealth();
-        drawHistory();
-      }
+      if (healthChanged) renderHealth();
       if (healthChanged || maintenanceChanged) renderMaintenance();
       byId("storage-timestamp").textContent = "mergerfs · /mnt/storage · " + updated(data.storage, 420);
       byId("health-timestamp").textContent = updated(data.health, 5);
@@ -412,37 +295,21 @@ export function mount(root) {
       renderReports(kind, kind === "service" ? services() : notices());
     }, { signal });
   }
-  for (const button of rangeButtons) {
-    button.addEventListener("click", () => {
-      range = Number(button.dataset.range);
-      for (const option of rangeButtons) option.setAttribute("aria-pressed", String(option === button));
-      drawHistory();
-    }, { signal });
-  }
-  root.addEventListener("click", (event) => {
-    const link = event.target.closest('a[href^="/analytics#"]');
-    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-    event.preventDefault();
-    if (location.hash === link.hash) route();
-    else location.hash = link.hash;
-  }, { signal });
-  window.addEventListener("hashchange", route, { signal });
   document.addEventListener("visibilitychange", refresh, { signal });
-  const observer = new ResizeObserver(drawHistory);
-  observer.observe(byId("history-chart"));
   const timer = setInterval(refresh, 60000);
   renderIcons();
   renderStorage();
   renderHealth();
   renderMaintenance();
-  route();
+  if (location.hash.startsWith("#analytics/")) {
+    const section = byId(location.hash.slice(11).split("/").at(-1));
+    section?.scrollIntoView();
+  }
   refresh();
 
   return {
     dispose() {
       controller.abort();
-      observer.disconnect();
       clearInterval(timer);
     },
   };

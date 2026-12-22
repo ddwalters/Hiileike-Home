@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 
 
 POOL = Path("/mnt/storage")
@@ -57,10 +58,10 @@ def write_snapshot(directory, name, snapshot):
             temp.unlink(missing_ok=True)
 
 
-def command(*args, timeout=12, input_file=None):
+def command(*args, timeout=12, input_file=None, cwd=None):
     return subprocess.run(
         args, stdin=input_file or subprocess.DEVNULL, capture_output=True,
-        text=True, encoding="utf-8", errors="replace", timeout=timeout, check=True,
+        text=True, encoding="utf-8", errors="replace", timeout=timeout, check=True, cwd=cwd,
     ).stdout.strip()
 
 
@@ -148,7 +149,7 @@ class DiskScan:
         return sum(self.folder(branch / relative) for branch in BRANCHES)
 
 
-def storage(directory):
+def storage(_directory):
     if not all(path.is_mount() for path in (POOL, *BRANCHES)):
         raise RuntimeError("Storage pool or a data branch is missing a mount.")
     print("Storage scan started: 0 files, 0 bytes", flush=True)
@@ -173,14 +174,10 @@ def storage(directory):
     total, used, free = (info.f_blocks * info.f_frsize, (info.f_blocks - info.f_bfree) * info.f_frsize,
                          info.f_bavail * info.f_frsize)
     now = utcnow()
-    cutoff = (now - dt.timedelta(days=91)).isoformat()
-    previous = read_json(directory / "storage.json").get("history", [])
-    history = [point for point in previous if point["at"] >= cutoff]
-    history.append({"at": now.isoformat(), "used": used})
     print(f"Storage scan finished: {scan.files} files, {scan.bytes} allocated bytes, {scan.errors} unreadable entries", flush=True)
     return {
         "collectedAt": now.isoformat(), "total": total, "used": used, "free": free, "reserve": total - used - free,
-        "groups": groups, "scanErrors": scan.errors, "history": history[-400:],
+        "groups": groups, "scanErrors": scan.errors,
     }
 
 
@@ -214,19 +211,6 @@ def host_metrics():
         "memTotal": total, "temperature": cpu_temp,
         "uptime": int(float(Path("/proc/uptime").read_text().split()[0])),
     }
-
-
-def pool_history(directory, previous):
-    now = utcnow()
-    cutoff = (now - dt.timedelta(days=91)).isoformat()
-    points = previous.get("poolHistory") or read_json(directory / "storage.json").get("history", [])
-    history = [point for point in points if point["at"] >= cutoff]
-    if history and now - dt.datetime.fromisoformat(history[-1]["at"]) < dt.timedelta(minutes=30):
-        return history
-    if POOL.is_mount():
-        pool = os.statvfs(POOL)
-        history.append({"at": now.isoformat(), "used": (pool.f_blocks - pool.f_bfree) * pool.f_frsize})
-    return history[-4400:]
 
 
 def varint(value):
@@ -273,7 +257,14 @@ def minecraft_status(port):
 
 def minecraft_backup(name):
     folder = POOL / "MinecraftBackups" / name
-    return max((item.stat().st_mtime for item in folder.iterdir() if item.is_file()), default=0)
+    archives = {".tar", ".gz", ".zip", ".zst", ".7z"}
+    backups = []
+    for item in folder.iterdir():
+        if item.name.startswith("."):
+            continue
+        if (item.is_file() and item.suffix in archives) or (item / "world" / "level.dat").is_file():
+            backups.append(item.stat().st_mtime)
+    return max(backups, default=0)
 
 
 def minecraft_ticks(container):
@@ -300,10 +291,9 @@ def host_service(unit, name):
 
 def service_health(directory):
     previous = read_json(directory / "health.json")
-    history = pool_history(directory, previous)
     container_ids = command("docker", "ps", "-aq").splitlines()
     if not container_ids:
-        return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": [], "poolHistory": history}
+        return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": []}
     pattern = '{{json .Name}}{{printf "\t"}}{{json .State}}{{printf "\t"}}{{json .RestartCount}}{{printf "\t"}}{{json .Config.Image}}'
     result = command("docker", "inspect", "--format", pattern, *container_ids)
     stats = attempt(lambda: command("docker", "stats", "--no-stream", "--format", "{{json .}}"), "")
@@ -358,7 +348,7 @@ def service_health(directory):
             changes.append({"at": utcnow().isoformat(), "state": report["state"], "restarts": restarts})
         report["changes"] = changes
     services.sort(key=lambda row: (row["state"] not in {"offline", "degraded"}, row["category"], row["name"].casefold()))
-    return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": services, "poolHistory": history}
+    return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": services}
 
 
 def notice(title, category, severity, detail, action):
@@ -369,7 +359,7 @@ def package_updates():
     import apt
     import apt_pkg
 
-    names = []
+    security, other = [], []
     for package in apt.Cache():
         if not package.is_upgradable or not package.candidate or not package.installed:
             continue
@@ -379,8 +369,10 @@ def package_updates():
             and any(origin.origin == "Ubuntu" and origin.archive.endswith("-security") for origin in version.origins)
             for version in package.versions
         ):
-            names.append(package.name)
-    return sorted(names)
+            security.append(package.name)
+        else:
+            other.append(package.name)
+    return sorted(security), sorted(other)
 
 
 def tls_expiry(hostname):
@@ -406,18 +398,6 @@ def read_backups(directory):
     return {"lastBackup": date, "coverage": coverage, "lastRestore": restore.get("verifiedAt"), "nextBackup": timer}
 
 
-def hardware_temperatures():
-    readings = {}
-    for sensor in Path("/sys/class/hwmon").glob("hwmon*"):
-        device = sensor / "device"
-        driver = attempt(lambda: (sensor / "name").read_text().strip())
-        if driver in {"nvme", "drivetemp"} and device.exists():
-            value = temperature(str(sensor / "temp1_input"))
-            if value is not None:
-                readings[device.resolve()] = value
-    return readings
-
-
 def udisks_property(path, interface, name):
     def read():
         output = command("busctl", "--json=short", "get-property", UDISKS, path, f"{UDISKS}.{interface}", name, timeout=3)
@@ -432,12 +412,9 @@ def nvme_smart(name):
         return {}
     updated = udisks_property(drive, "NVMe.Controller", "SmartUpdated")
     warnings = udisks_property(drive, "NVMe.Controller", "SmartCriticalWarning")
-    temp_kelvin = udisks_property(drive, "NVMe.Controller", "SmartTemperature")
     if not updated:
         return {}
-    return {"smartAt": timestamp(updated), "source": "UDisks SMART",
-            "temperature": round(temp_kelvin - 273.15, 1) if temp_kelvin else None,
-            "criticalWarnings": warnings}
+    return {"smartAt": timestamp(updated), "criticalWarnings": warnings}
 
 
 def ata_smart(name):
@@ -462,24 +439,22 @@ def ata_smart(name):
     stamp, _, attributes = lines[-1].partition("\t")
     updated = dt.datetime.fromisoformat(stamp.rstrip(";")).astimezone(dt.timezone.utc)
     raw = {int(key): int(value) for key, value in re.findall(r"(?:^|\t)(\d+);\d+;(\d+);", attributes)}
-    explicit = re.search(r"(?:^|\t)temperature;(\d+);", attributes)
-    # The ATA temperature attribute can pack historical limits alongside the current low byte.
-    current = int(explicit.group(1)) if explicit else raw.get(194, raw.get(190, 0)) & 255
-    return {"smartAt": updated.isoformat(), "source": "smartd",
-            "temperature": current if 0 < current <= 95 else None,
-            "reallocatedSectors": raw.get(5), "pendingSectors": raw.get(197), "uncorrectableSectors": raw.get(198)}
+    return {"smartAt": updated.isoformat(), "pendingSectors": raw.get(197), "uncorrectableSectors": raw.get(198)}
 
 
-def drives():
-    result = []
-    sensors = hardware_temperatures()
-    for name in sorted(Path("/sys/block").iterdir()):
-        if not (name.name.startswith("sd") or name.name.startswith("nvme")):
+def smart_warnings():
+    for disk in sorted(Path("/sys/block").iterdir()):
+        if disk.name.startswith("nvme"):
+            reading = attempt(lambda: nvme_smart(disk.name), {})
+        elif disk.name.startswith("sd"):
+            reading = attempt(lambda: ata_smart(disk.name), {})
+        else:
             continue
-        read_smart = nvme_smart if name.name.startswith("nvme") else ata_smart
-        smart = attempt(lambda: read_smart(name.name), {})
-        temp = sensors.get((name / "device").resolve(), smart.get("temperature"))
-        result.append({"name": name.name, **smart, "temperature": temp})
+        if reading.get("criticalWarnings") or reading.get("pendingSectors") or reading.get("uncorrectableSectors"):
+            yield disk.name
+
+
+def parity_status():
     recent = max(Path("/mnt/parity/logs").glob("snapraid-*.log"), key=lambda path: path.stat().st_mtime, default=None)
     snapraid_log_at = timestamp(recent.stat().st_mtime) if recent else None
     sync_status = None
@@ -488,18 +463,149 @@ def drives():
             log.seek(max(recent.stat().st_size - 8192, 0))
             if match := re.search(rb"sync_rc=(\d+) scrub_rc=(\d+)", log.read(8192)):
                 sync_status = match.groups() == (b"0", b"0")
-    return {"devices": result, "snapraidLogAt": snapraid_log_at, "snapraidPassed": sync_status}
+    return snapraid_log_at, sync_status
+
+
+def platform_updates():
+    results = []
+    snaps = attempt(lambda: command("snap", "refresh", "--list", timeout=15))
+    if snaps is None:
+        results.append(notice("Snap update check unavailable", "Updates", "degraded", "Snap did not return a refresh list.", "Check snap refresh --list on the host."))
+    else:
+        available = [f"{fields[0]} {fields[1]}" for fields in map(str.split, snaps.splitlines())
+                     if len(fields) >= 5 and fields[2].isdigit()]
+        if available:
+            results.append(notice("Snap updates available", "Updates", "degraded", ", ".join(available), "Review pending Snap refreshes."))
+
+    def firmware():
+        response = subprocess.run(["fwupdmgr", "get-updates", "--json", "--no-metadata-check"],
+                                  capture_output=True, text=True, timeout=15, stdin=subprocess.DEVNULL)
+        return json.loads(response.stdout)["Devices"]
+
+    devices = attempt(firmware)
+    if devices is None:
+        results.append(notice("Device firmware check unavailable", "Updates", "degraded", "Device update data is unavailable from fwupd.", "Check the firmware catalog on the host."))
+    else:
+        for device in devices:
+            if releases := device.get("Releases"):
+                release = releases[0].get("Version", "available")
+                results.append(notice(f"Firmware update · {device.get('Name', 'Device')}", "Updates", "degraded",
+                                      f"Installed {device.get('Version', 'unknown')} · available {release}",
+                                      "Review vendor firmware instructions and schedule any required restart."))
+    return results
+
+
+def container_inventory():
+    ids = command("docker", "ps", "-q").splitlines()
+    if not ids:
+        return []
+    fields = '{{json .Name}}\t{{json .Config.Image}}\t{{json .Image}}\t{{json .Config.Labels}}\t{{json .Mounts}}'
+    projects = {}
+    rows = []
+    for line in command("docker", "inspect", "--format", fields, *ids).splitlines():
+        name, ref, image, labels, mounts = (json.loads(field) for field in line.split("\t"))
+        labels = labels or {}
+        working = labels.get("com.docker.compose.project.working_dir")
+        service = labels.get("com.docker.compose.service")
+        if working and working not in projects:
+            projects[working] = attempt(lambda: json.loads(command("docker", "compose", "config", "--format", "json", cwd=working))["services"], {})
+        configured = projects.get(working, {}).get(service, {}).get("image") or ref
+        persistent = any(mount.get("RW") and (mount["Type"] == "volume" or (
+            mount["Type"] == "bind" and Path(mount["Source"]).is_dir() and not mount["Source"].startswith(("/dev/", "/proc/", "/sys/", "/run/"))
+        )) for mount in mounts or [])
+        rows.append({"name": name.lstrip("/"), "ref": configured, "id": image, "persistent": persistent})
+    return rows
+
+
+def inspect_registry(ref, public_config):
+    args = ("buildx", "imagetools", "inspect", "--format", "{{json .Manifest}}", ref)
+    if ref.startswith(("ghcr.io/", "lscr.io/")):
+        public = attempt(lambda: command("docker", "--config", public_config, *args, timeout=8))
+        if public:
+            return attempt(lambda: json.loads(public))
+    return attempt(lambda: json.loads(command("docker", *args, timeout=8)))
+
+
+def image_notices(containers):
+    checks, unknown = [], []
+    tags = sorted({row["ref"] for row in containers if "@sha256:" not in row["ref"]})
+    with tempfile.TemporaryDirectory(prefix="hiileike-registry-") as public_config, ThreadPoolExecutor(max_workers=4) as pool:
+        remote = dict(zip(tags, pool.map(lambda ref: inspect_registry(ref, public_config), tags)))
+
+    local = {}
+    for row in containers:
+        ref, image = row["ref"], row["id"]
+        if image not in local:
+            local[image] = attempt(lambda: json.loads(command("docker", "image", "inspect", "--format", "{{json .}}", image)))
+        current = local[image]
+        if not current:
+            unknown.append(row["name"])
+            continue
+        running = {entry.rsplit("@", 1)[-1] for entry in current.get("RepoDigests") or []}
+        if "@sha256:" in ref:
+            if running and ref.rsplit("@", 1)[-1] not in running:
+                checks.append(notice(f"Configured image not running · {row['name']}", "Updates", "degraded", ref,
+                                     "Check that the approved image digest has been deployed."))
+            continue
+        descriptor = remote.get(ref)
+        if not descriptor or not descriptor.get("digest") or not running:
+            unknown.append(row["name"])
+            continue
+        candidates = {descriptor["digest"]}
+        candidates.update(entry["digest"] for entry in descriptor.get("manifests", [])
+                          if entry.get("platform", {}).get("architecture") == current.get("Architecture")
+                          and entry.get("platform", {}).get("os") == current.get("Os"))
+        if candidates.isdisjoint(running):
+            checks.append(notice(f"Container image changed · {row['name']}", "Updates", "degraded", ref,
+                                 "Review the new image and back up persistent data before redeploying."))
+    if unknown:
+        checks.append(notice("Some container image checks unavailable", "Updates", "degraded", ", ".join(sorted(unknown)),
+                             "Check registry access and the running image's repository digest."))
+    return checks
+
+
+def backup_notices(backups, containers):
+    results = []
+    timer = attempt(lambda: command("systemctl", "--user", "is-active", "hiileike-lore-backup.timer"))
+    if timer != "active":
+        results.append(notice("Lore / Planner backup timer inactive or unavailable", "Backups", "degraded",
+                              "The scheduled backup timer did not report an active state.", "Check the backup timer and its recent job history."))
+    for label, _, _ in MINECRAFT.values():
+        latest = attempt(lambda: minecraft_backup(label))
+        folder = POOL / "MinecraftBackups" / label
+        if not latest or time.time() - latest > 48 * 3600:
+            detail = f"Latest backup file: {timestamp(latest)}" if latest else "No readable backup file was found."
+            results.append(notice(f"World backup needs review · {label}", "Backups", "degraded", detail,
+                                  f"Check the job writing to {folder} and verify a restore."))
+    tracked_worlds = set(MINECRAFT)
+    unverified = sorted(row["name"] for row in containers if row["persistent"] and row["name"] not in tracked_worlds)
+    if unverified:
+        results.append(notice("Persistent services without confirmed backup coverage", "Backups", "degraded",
+                              ", ".join(unverified), "Verify which scheduled archives cover these running services and record a restore test."))
+    restore = attempt(lambda: dt.datetime.fromisoformat(backups.get("lastRestore") or ""))
+    if restore and utcnow() - restore > dt.timedelta(days=30):
+        results.append(notice("Restore drill overdue", "Backups", "degraded", f"Last verified restore: {restore.isoformat()}",
+                              "Repeat the restore drill from an independent copy."))
+    return results
 
 
 def maintenance(directory):
     notices = []
-    security = attempt(package_updates)
-    if security is None:
+    updates = attempt(package_updates)
+    if updates is None:
         notices.append(notice("Ubuntu package checks unavailable", "Security", "degraded",
                               "The collector could not read APT security candidates.", "Check APT metadata and the collector journal."))
-    elif security:
-        notices.append(notice(f"{len(security)} Ubuntu security updates", "Security", "offline",
-                              ", ".join(security[:25]), "Review pending security packages and install in a maintenance window."))
+    else:
+        for packages, category, label in zip(updates, ("Security", "Updates"), ("Ubuntu security updates", "Other APT updates")):
+            if packages:
+                notices.append(notice(f"{len(packages)} {label}", category, "offline" if category == "Security" else "degraded",
+                                      ", ".join(packages), "Review pending packages and install in a maintenance window."))
+    notices.extend(platform_updates())
+    containers = attempt(container_inventory)
+    if containers is None:
+        notices.append(notice("Container inventory unavailable", "Upkeep", "degraded", "The host collector could not read the running containers.", "Check Docker and the collector journal."))
+    else:
+        notices.extend(image_notices(containers))
     apt_lists = Path("/var/lib/apt/lists")
     refreshed = attempt(lambda: Path("/var/lib/apt/periodic/update-success-stamp").stat().st_mtime)
     indexes = [item.stat().st_mtime for item in apt_lists.glob("*_InRelease")]
@@ -511,6 +617,18 @@ def maintenance(directory):
         packages = attempt(lambda: Path("/run/reboot-required.pkgs").read_text().splitlines(), [])
         notices.append(notice("Host reboot required", "Security", "degraded", ", ".join(packages) or "Ubuntu flagged a pending reboot.",
                               "Schedule a reboot and verify the pool, services, and tunnel afterward."))
+    failed_units = attempt(lambda: command("systemctl", "--failed", "--type=service", "--plain", "--no-legend", "--no-pager"), "")
+    if failed_units:
+        notices.append(notice("Failed system services", "Upkeep", "degraded",
+                              ", ".join(line.split()[0] for line in failed_units.splitlines()), "Check systemd status and the journal for these units."))
+    if not POOL.is_mount():
+        notices.append(notice("Storage pool is unmounted", "Upkeep", "offline", str(POOL),
+                              "Verify the pool and its constituent mounts before writing to it."))
+    else:
+        usage = os.statvfs(POOL)
+        if usage.f_blocks and usage.f_bavail / usage.f_blocks < .10:
+            notices.append(notice("Storage pool low on space", "Upkeep", "degraded", "Less than 10% of the pool is available.",
+                                  "Review the storage breakdown and free capacity."))
     for hostname in CERT_HOSTS:
         expires = attempt(lambda: tls_expiry(hostname))
         if expires and expires - time.time() < 21 * 86400:
@@ -530,17 +648,20 @@ def maintenance(directory):
     if not backups["lastRestore"]:
         notices.append(notice("Restore verification remains unrecorded", "Backups", "degraded",
                               "A completed backup is available separately from a verified restore.", "Run the recovery drill on an independent copy and record verifiedAt."))
-    drive_readings = drives()
-    if drive_readings["snapraidPassed"] is False:
+    notices.extend(backup_notices(backups, containers or []))
+    parity_date, parity_passed = attempt(parity_status, (None, None))
+    if parity_passed is False:
         notices.append(notice("SnapRAID reported an error", "Upkeep", "offline",
                               "The latest completed sync or scrub returned a nonzero exit code.", "Review the latest SnapRAID log."))
-    for drive in drive_readings["devices"]:
-        if drive.get("criticalWarnings") or drive.get("pendingSectors") or drive.get("uncorrectableSectors"):
-            notices.append(notice(f"Drive needs review · {drive['name']}", "Upkeep", "degraded",
-                                  "The latest available SMART sample shows a critical warning or unreadable sectors.",
-                                  "Check the drive’s SMART report and verify recovery copies."))
+    if not parity_date or utcnow() - dt.datetime.fromisoformat(parity_date) > dt.timedelta(hours=30):
+        notices.append(notice("SnapRAID check overdue or unavailable", "Upkeep", "degraded",
+                              "The collector found no recent SnapRAID log.", "Check the scheduled sync and scrub job."))
+    for name in smart_warnings():
+        notices.append(notice(f"Drive needs review · {name}", "Upkeep", "degraded",
+                              "The latest available SMART sample shows a critical warning or unreadable sectors.",
+                              "Check the drive’s SMART report and verify recovery copies."))
     return {"collectedAt": utcnow().isoformat(), "aptIndexAt": timestamp(latest_index) if latest_index else None,
-            "notices": notices, "backups": backups, "drives": drive_readings}
+            "notices": notices, "backups": backups}
 
 
 def main():
