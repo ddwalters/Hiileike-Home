@@ -8,9 +8,26 @@
     min-height: 100dvh;
 }
 
+.stage:has(.launchers) {
+    padding-block: clamp(78px, 13vh, 124px) 28px;
+}
+
 .brand {
     grid-row: 1;
-    padding: clamp(64px, 13vh, 104px) 0 26px;
+}
+
+.brand:not(.brand-solo),
+.launchers {
+    width: min(100%, 758px);
+}
+
+.brand:not(.brand-solo) {
+    align-self: stretch;
+    padding: clamp(18px, 3vw, 30px) clamp(20px, 4vw, 40px);
+    border: 1px solid var(--border-strong);
+    border-bottom-color: var(--border);
+    border-radius: 20px 20px 0 0;
+    background: linear-gradient(112deg, var(--surface), var(--cozy-blush, #302731));
 }
 
 .brand h1 {
@@ -25,16 +42,25 @@
     color: transparent;
 }
 
+.brand:not(.brand-solo) h1 {
+    font-size: clamp(2.25rem, 5vw, 3.4rem);
+}
+
 .launchers {
     grid-row: 2;
-    width: min(100%, 758px);
+    padding: clamp(11px, 2vw, 18px);
+    border: 1px solid var(--border-strong);
+    border-top: 0;
+    border-radius: 0 0 20px 20px;
+    background: var(--surface);
+    box-shadow: var(--cozy-shadow, 0 3px 0 #0004, 0 12px 30px #0002);
 }
 
 .apps {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     align-items: start;
-    gap: clamp(10px, 2vw, 18px);
+    gap: clamp(8px, 1.2vw, 12px);
 }
 
 /* ---------- Signed-in bar (top right) ---------- */
@@ -54,8 +80,7 @@
     margin: 0;
 }
 
-.signout,
-.settings-toggle {
+.signout {
     display: inline-block;
     text-decoration: none;
     padding: 6px 12px;
@@ -70,189 +95,13 @@
 }
 
 .signout:hover,
-.signout:focus-visible,
-.settings-toggle:hover,
-.settings-toggle:focus-visible,
-.settings:has(.settings-panel:popover-open) .settings-toggle {
+.signout:focus-visible {
     border-color: var(--accent);
 }
 
-.signout:focus-visible,
-.settings-toggle:focus-visible {
+.signout:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-}
-
-.settings {
-    position: relative;
-}
-
-.settings-toggle {
-    anchor-name: --home-settings-toggle;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    background: var(--surface);
-}
-
-.settings:has(.settings-panel:popover-open) .settings-toggle {
-    color: var(--accent);
-}
-
-.settings-panel {
-    position: fixed;
-    inset: 70px 40px auto auto;
-    margin: 0;
-    width: min(296px, calc(100vw - 48px));
-    max-height: calc(100dvh - 82px);
-    overflow-y: auto;
-    padding: 9px;
-    color: var(--text);
-    background: var(--cozy-paper, #1c222b);
-    border: 1px solid var(--border-strong);
-    border-radius: 16px;
-    box-shadow: 0 16px 52px rgba(0, 0, 0, .6);
-}
-
-@supports (top: anchor(bottom)) {
-    .settings-panel {
-        position-anchor: --home-settings-toggle;
-        top: calc(anchor(bottom) + 10px);
-        right: anchor(right);
-    }
-}
-
-.theme-picker {
-    display: grid;
-    gap: 3px;
-    padding: 0 0 3px;
-}
-
-.theme-picker legend {
-    padding: 6px 9px 8px;
-    font-size: .77rem;
-    font-weight: 650;
-}
-
-.theme-picker label {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 44px;
-    padding: 7px 9px;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    font-size: .88rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.theme-picker label:hover {
-    background: var(--surface-hover);
-}
-
-.theme-picker label:has(:checked) {
-    border-color: var(--border-strong);
-    background: var(--surface-hover);
-}
-
-.theme-picker label:has(:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-}
-
-.theme-picker input {
-    margin: 0 0 0 auto;
-    order: 1;
-    accent-color: var(--accent);
-}
-
-.theme-swatch {
-    width: 24px;
-    height: 18px;
-    flex: none;
-    border: 1px solid;
-    border-radius: 5px;
-}
-
-.theme-swatch.cyber-grunge {
-    border-color: #525d70;
-    background: linear-gradient(125deg, #1a1f27 50%, #e5707a 50%);
-}
-
-.theme-swatch.cozy {
-    border-color: #ac7557;
-    background: linear-gradient(125deg, #fff1df 50%, #d88054 50%);
-}
-
-.theme-swatch.maple-walnut {
-    border-color: #a9795b;
-    background: linear-gradient(125deg, #cdb29a 50%, #fff6e8 50%);
-}
-
-.theme-swatch.cocoa-rose {
-    border-color: #a97a83;
-    background: linear-gradient(125deg, #ccafb4 50%, #fff5f0 50%);
-}
-
-.theme-swatch.olive-oak {
-    border-color: #858966;
-    background: linear-gradient(125deg, #babea1 50%, #f9f7e9 50%);
-}
-
-.settings-link {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 7px 9px;
-    border-radius: 9px;
-    color: var(--text);
-    font-size: .88rem;
-    font-weight: 600;
-    text-decoration: none;
-}
-
-.settings-link:hover,
-.settings-link:focus-visible {
-    background: var(--surface-hover);
-}
-
-.settings-primary {
-    background: #302731;
-}
-
-.settings-primary:hover,
-.settings-primary:focus-visible {
-    background: #3a2d37;
-}
-
-.settings-primary small {
-    display: block;
-    margin-top: 2px;
-    color: #c2b5c2;
-    font-size: .73rem;
-    font-weight: 450;
-}
-
-.settings-link svg {
-    flex: none;
-}
-
-.settings-primary > svg {
-    color: var(--accent);
-}
-
-.settings-end {
-    margin-left: auto;
-    color: var(--muted);
-}
-
-.settings-panel hr {
-    margin: 7px 1px;
-    border-color: var(--border-strong);
 }
 
 /* ---------- Signed-out view: ---------- */
@@ -274,13 +123,14 @@
 
 .tile {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 14px;
-    padding: 22px 12px 18px;
-    background: var(--cozy-launcher, var(--surface));
+    gap: clamp(7px, 1.1vw, 12px);
+    min-height: 66px;
+    padding: 9px clamp(8px, 1.3vw, 14px);
+    background: var(--cozy-launcher, var(--surface-hover));
     border: 1px solid var(--border);
-    border-radius: 20px;
+    border-radius: 12px;
+    box-shadow: var(--cozy-short-shadow, 0 2px 0 #0004);
     color: var(--text);
     text-decoration: none;
     transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
@@ -289,34 +139,27 @@
 .tile:focus-visible {
     transform: translateY(-4px);
     border-color: var(--accent);
-    background: var(--cozy-launcher-hover, var(--surface-hover));
-}
-
-.tile:focus-visible {
+    background: var(--cozy-launcher-hover, #292e39);
     outline: 2px solid var(--accent);
     outline-offset: 3px;
 }
 
-/* The icons are black PNGs, so they're inverted to white and sit on a rose-tinted chip */
 .chip {
     display: grid;
     place-items: center;
-    width: 84px;
-    height: 84px;
-    border-radius: 22px;
-    background: rgba(229, 112, 122, 0.14);
-    border: 1px solid rgba(229, 112, 122, 0.3);
+    flex: none;
+    width: clamp(22px, 4vw, 34px);
 }
 
 .chip img {
-    width: 50px;
-    height: 50px;
+    width: clamp(20px, 3.8vw, 30px);
+    height: auto;
     object-fit: contain;
     filter: invert(1) brightness(0.93);
 }
 
 .label {
-    font-size: 1rem;
+    font-size: .9rem;
     font-weight: 600;
     letter-spacing: 0.01em;
 }
@@ -335,11 +178,9 @@
 }
 
 .local-network {
-    margin-top: 14px;
-    padding: 12px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
+    margin-top: 18px;
+    padding: 13px 0 0;
+    border-top: 1px solid var(--border);
 }
 
 .local-network h2,
@@ -421,17 +262,8 @@
     color: var(--muted);
 }
 
-/* Leave room for the dropdowns when the app row is centered. */
+/* Tall desktop windows show the local links in anchored dropdowns. */
 @media (min-width: 761px) and (min-height: 700px) and (hover: hover) and (pointer: fine) {
-    .stage {
-        grid-template-rows: 1fr auto 1fr;
-    }
-
-    .brand {
-        align-self: end;
-        padding: 0 0 44px;
-    }
-
     .local-network {
         display: none;
     }
@@ -444,7 +276,7 @@
     .app:hover .tile {
         transform: translateY(-4px);
         border-color: var(--accent);
-        background: var(--cozy-launcher-hover, var(--surface-hover));
+        background: var(--cozy-launcher-hover, #292e39);
     }
 
     .local-dropdown {
@@ -504,12 +336,9 @@
 
 /* ---------- Small screens ---------- */
 @media (max-width: 560px) {
+    .brand:not(.brand-solo),
     .launchers {
         max-width: 390px;
-    }
-
-    .brand {
-        padding-bottom: 20px;
     }
 
     .apps {
@@ -521,55 +350,11 @@
     }
 }
 
-@media (max-width: 560px), (max-height: 500px) {
-    .tile {
-        gap: 10px;
-        padding: 16px 6px 14px;
-        border-radius: 16px;
-    }
-
-    .chip {
-        width: 60px;
-        height: 60px;
-        border-radius: 16px;
-    }
-
-    .chip img {
-        width: 34px;
-        height: 34px;
-    }
-
-    .label {
-        font-size: 0.8125rem;
-    }
-}
-
-@media (max-width: 360px) {
-    .brand {
-        padding-top: 54px;
-    }
-
-    .tile {
-        padding-block: 14px 12px;
-    }
-}
-
-@media (min-width: 561px) and (max-height: 500px) {
-    .brand {
-        padding-block: 36px 18px;
-    }
-
-    .brand h1 {
-        font-size: 2.5rem;
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
     .tile,
     .local-dropdown,
     .pill,
-    .signout,
-    .settings-toggle {
+    .signout {
         transition: none;
     }
 }

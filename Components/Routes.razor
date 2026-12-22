@@ -2,7 +2,10 @@
     <Found Context="routeData">
         <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
             <NotAuthorized>
-                <a href="/login" data-enhance-nav="false">Log in to continue</a>
+                <div class="d-flex align-items-center justify-content-between gap-3 pt-2">
+                    <a href="/login" data-enhance-nav="false">Log in to continue</a>
+                    <SiteSettings />
+                </div>
             </NotAuthorized>
         </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />

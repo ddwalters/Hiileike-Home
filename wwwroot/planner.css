@@ -92,6 +92,7 @@
         padding: 4px clamp(18px, 4vw, 56px);
         border-bottom: 1px solid var(--planner-line);
     }
+    .planner-topbar-actions { display: flex; align-items: center; flex: none; gap: 8px; }
     .planner-breadcrumb { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; font-size: .86rem; color: var(--planner-muted); }
     .planner-breadcrumb > a { color: var(--planner-accent); overflow-wrap: anywhere; }
     .planner-content { width: min(100%, 1430px); margin: 0 auto; padding: 20px clamp(18px, 4vw, 56px) 56px; }
@@ -333,7 +334,7 @@
     .queue-note-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 0; overflow-wrap: anywhere; }
     .queue-order-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 
-    input:not([type=checkbox]), textarea, select {
+    input:not([type=checkbox], [type=radio]), textarea, select {
         width: 100%;
         min-width: 0;
         min-height: 40px;

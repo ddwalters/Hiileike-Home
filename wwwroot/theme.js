@@ -2,10 +2,16 @@
     const storageKey = "hiileike-theme";
     const root = document.documentElement;
     const options = 'input[type="radio"][name="hiileike-theme"]';
-    const themes = new Set(["cyber-grunge", "cozy", "maple-walnut", "cocoa-rose", "olive-oak"]);
+    const themes = new Set(["cyber-grunge", "cozy", "pinky"]);
+    const previousThemes = new Map([
+        ["maple-walnut", "cozy"],
+        ["cocoa-rose", "pinky"],
+        ["olive-oak", "cozy"],
+    ]);
 
     function applyTheme(value) {
-        const theme = themes.has(value) ? value : "cyber-grunge";
+        const selection = previousThemes.get(value) ?? value;
+        const theme = themes.has(selection) ? selection : "cyber-grunge";
         root.dataset.theme = theme;
         document.querySelectorAll(options).forEach((option) => {
             option.checked = option.value === theme;
@@ -19,7 +25,7 @@
     }
 
     document.addEventListener("beforetoggle", (event) => {
-        if (event.target.id === "home-settings" && event.newState === "open") {
+        if (event.target.id === "site-settings" && event.newState === "open") {
             applyTheme(root.dataset.theme);
         }
     }, true);

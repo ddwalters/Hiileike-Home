@@ -42,12 +42,15 @@
     <div class="planner-main">
         <header class="planner-topbar">
             <div class="planner-breadcrumb"><a href="/">Hiileike</a><span aria-hidden="true">/</span><span>@PageName</span></div>
-            @if (loaded)
-            {
-                <button type="button" class="planner-button primary" aria-expanded="@capture" @onclick="ToggleCapture">
-                    <LoreIcon Name="plus" Size="17" /> Quick add
-                </button>
-            }
+            <div class="planner-topbar-actions">
+                @if (loaded)
+                {
+                    <button type="button" class="planner-button primary" aria-expanded="@capture" @onclick="ToggleCapture">
+                        <LoreIcon Name="plus" Size="17" /> Quick add
+                    </button>
+                }
+                <SiteSettings />
+            </div>
         </header>
 
         <main class="planner-content">

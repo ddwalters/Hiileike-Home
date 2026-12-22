@@ -61,6 +61,7 @@
         min-height: 49px; padding: 4px clamp(20px, 4vw, 58px); border-bottom: 1px solid var(--border);
         display: flex; align-items: center; justify-content: space-between; gap: 12px;
     }
+    .topbar-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
     .crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; font-size: .86rem; color: var(--muted); }
     .crumb a { white-space: nowrap; }
     .crumb svg { color: var(--accent); }
@@ -130,7 +131,7 @@
         min-width: 25px; text-align: center; padding: 2px 7px; font-size: .72rem; font-weight: 650;
     }
     .filters { display: grid; grid-template-columns: minmax(160px, 1fr) repeat(3, auto); gap: 9px; margin: 14px 0 17px; }
-    input:not([type=checkbox], [type=file]), textarea, select {
+    input:not([type=checkbox], [type=radio], [type=file]), textarea, select {
         background: var(--cozy-paper, #171c24); border: 1px solid var(--border-strong); color: var(--text);
         border-radius: 9px; min-height: 41px; padding: 9px 11px; width: 100%; font-size: .88rem;
     }
@@ -281,8 +282,10 @@
         .content { padding-top: 14px; }
     }
     @media (max-width: 620px) {
-        .topbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-block: 6px; }
-        .topbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding-block: 6px; }
+        .topbar-tools { display: contents; }
+        .topbar-tools > .settings { grid-column: 2; grid-row: 1; }
+        .topbar-actions { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .topbar-actions .button { min-height: 44px; width: 100%; }
         .detail-grid { grid-template-columns: minmax(0, 1fr); }
         .hero { min-height: 110px; }

@@ -86,13 +86,16 @@
                     <b>/</b><a href="@ProjectUrl(breadcrumbProject.Id)">@breadcrumbProject.Name</a>
                 }
             </div>
-            @if (project is not null && editing is null && !quickCapture && !loading)
-            {
-                <div class="actions topbar-actions">
-                    <button class="button" @onclick="() => quickCapture = true">Quick capture</button>
-                    <button class="button primary" @onclick="NewEntry"><LoreIcon Name="plus" Size="18" /> New note</button>
-                </div>
-            }
+            <div class="topbar-tools">
+                @if (project is not null && editing is null && !quickCapture && !loading)
+                {
+                    <div class="actions topbar-actions">
+                        <button class="button" @onclick="() => quickCapture = true">Quick capture</button>
+                        <button class="button primary" @onclick="NewEntry"><LoreIcon Name="plus" Size="18" /> New note</button>
+                    </div>
+                }
+                <SiteSettings />
+            </div>
         </header>
         <main class="content">
             @if (error is not null)
