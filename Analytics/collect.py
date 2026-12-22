@@ -18,6 +18,8 @@ from collections import defaultdict
 POOL = Path("/mnt/storage")
 BRANCHES = (Path("/mnt/personal_cloud"), Path("/mnt/cloud_disk2"))
 BACKUPS = POOL / "backups" / "hiileikehome" / "lore"
+SMART_LOGS = Path("/var/lib/smartmontools")
+UDISKS = "org.freedesktop.UDisks2"
 MINECRAFT = {
     "minecraft_server": ("Forever World", 25565, Path.home() / "forever_world_server/minecraft_server/world"),
     "stoneblock_server": ("Stoneblock", 25566, Path.home() / "stoneblock_server/data/world"),
@@ -214,6 +216,19 @@ def host_metrics():
     }
 
 
+def pool_history(directory, previous):
+    now = utcnow()
+    cutoff = (now - dt.timedelta(days=91)).isoformat()
+    points = previous.get("poolHistory") or read_json(directory / "storage.json").get("history", [])
+    history = [point for point in points if point["at"] >= cutoff]
+    if history and now - dt.datetime.fromisoformat(history[-1]["at"]) < dt.timedelta(minutes=30):
+        return history
+    if POOL.is_mount():
+        pool = os.statvfs(POOL)
+        history.append({"at": now.isoformat(), "used": (pool.f_blocks - pool.f_bfree) * pool.f_frsize})
+    return history[-4400:]
+
+
 def varint(value):
     encoded = bytearray()
     while value >= 128:
@@ -284,15 +299,17 @@ def host_service(unit, name):
 
 
 def service_health(directory):
+    previous = read_json(directory / "health.json")
+    history = pool_history(directory, previous)
     container_ids = command("docker", "ps", "-aq").splitlines()
     if not container_ids:
-        return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": []}
+        return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": [], "poolHistory": history}
     pattern = '{{json .Name}}{{printf "\t"}}{{json .State}}{{printf "\t"}}{{json .RestartCount}}{{printf "\t"}}{{json .Config.Image}}'
     result = command("docker", "inspect", "--format", pattern, *container_ids)
     stats = attempt(lambda: command("docker", "stats", "--no-stream", "--format", "{{json .}}"), "")
     rows = (json.loads(line) for line in stats.splitlines())
     usage = {row["Name"]: row for row in rows if row.get("Name")}
-    before = {row["id"]: row for row in read_json(directory / "health.json").get("services", [])}
+    before = {row["id"]: row for row in previous.get("services", [])}
     services = []
     for line in result.splitlines():
         name, state, restarts, image = (json.loads(field) for field in line.split("\t"))
@@ -341,7 +358,7 @@ def service_health(directory):
             changes.append({"at": utcnow().isoformat(), "state": report["state"], "restarts": restarts})
         report["changes"] = changes
     services.sort(key=lambda row: (row["state"] not in {"offline", "degraded"}, row["category"], row["name"].casefold()))
-    return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": services}
+    return {"collectedAt": utcnow().isoformat(), "host": host_metrics(), "services": services, "poolHistory": history}
 
 
 def notice(title, category, severity, detail, action):
@@ -389,13 +406,80 @@ def read_backups(directory):
     return {"lastBackup": date, "coverage": coverage, "lastRestore": restore.get("verifiedAt"), "nextBackup": timer}
 
 
+def hardware_temperatures():
+    readings = {}
+    for sensor in Path("/sys/class/hwmon").glob("hwmon*"):
+        device = sensor / "device"
+        driver = attempt(lambda: (sensor / "name").read_text().strip())
+        if driver in {"nvme", "drivetemp"} and device.exists():
+            value = temperature(str(sensor / "temp1_input"))
+            if value is not None:
+                readings[device.resolve()] = value
+    return readings
+
+
+def udisks_property(path, interface, name):
+    def read():
+        output = command("busctl", "--json=short", "get-property", UDISKS, path, f"{UDISKS}.{interface}", name, timeout=3)
+        return json.loads(output)["data"]
+
+    return attempt(read)
+
+
+def nvme_smart(name):
+    drive = udisks_property(f"/org/freedesktop/UDisks2/block_devices/{name}", "Block", "Drive")
+    if not drive or drive == "/":
+        return {}
+    updated = udisks_property(drive, "NVMe.Controller", "SmartUpdated")
+    warnings = udisks_property(drive, "NVMe.Controller", "SmartCriticalWarning")
+    temp_kelvin = udisks_property(drive, "NVMe.Controller", "SmartTemperature")
+    if not updated:
+        return {}
+    return {"smartAt": timestamp(updated), "source": "UDisks SMART",
+            "temperature": round(temp_kelvin - 273.15, 1) if temp_kelvin else None,
+            "criticalWarnings": warnings}
+
+
+def ata_smart(name):
+    properties = attempt(lambda: command("udevadm", "info", "--query=property", f"--name=/dev/{name}", timeout=4), "")
+    fields = dict(line.split("=", 1) for line in properties.splitlines() if "=" in line)
+
+    def identifier(value):
+        return re.sub(r"[^a-zA-Z0-9]", "", value).casefold()
+
+    serials = {identifier(fields.get(key, "")) for key in ("ID_SERIAL_SHORT", "ID_SCSI_SERIAL", "ID_WWN", "ID_SERIAL")}
+    logs = [path for path in SMART_LOGS.glob("attrlog.*.csv") if any(
+        len(serial) > 5 and identifier(path.stem.removesuffix(".ata").removesuffix(".scsi")).endswith(serial)
+        for serial in serials
+    )]
+    if len(logs) != 1:
+        return {}
+    with logs[0].open("rb") as source:
+        source.seek(max(logs[0].stat().st_size - 8192, 0))
+        lines = source.read(8192).decode("ascii", errors="replace").splitlines()
+    if not lines:
+        return {}
+    stamp, _, attributes = lines[-1].partition("\t")
+    updated = dt.datetime.fromisoformat(stamp.rstrip(";")).astimezone(dt.timezone.utc)
+    raw = {int(key): int(value) for key, value in re.findall(r"(?:^|\t)(\d+);\d+;(\d+);", attributes)}
+    explicit = re.search(r"(?:^|\t)temperature;(\d+);", attributes)
+    # The ATA temperature attribute can pack historical limits alongside the current low byte.
+    current = int(explicit.group(1)) if explicit else raw.get(194, raw.get(190, 0)) & 255
+    return {"smartAt": updated.isoformat(), "source": "smartd",
+            "temperature": current if 0 < current <= 95 else None,
+            "reallocatedSectors": raw.get(5), "pendingSectors": raw.get(197), "uncorrectableSectors": raw.get(198)}
+
+
 def drives():
     result = []
+    sensors = hardware_temperatures()
     for name in sorted(Path("/sys/block").iterdir()):
         if not (name.name.startswith("sd") or name.name.startswith("nvme")):
             continue
-        temp = temperature(str(name / "device/hwmon/hwmon*/temp1_input"))
-        result.append({"name": name.name, "temperature": temp})
+        read_smart = nvme_smart if name.name.startswith("nvme") else ata_smart
+        smart = attempt(lambda: read_smart(name.name), {})
+        temp = sensors.get((name / "device").resolve(), smart.get("temperature"))
+        result.append({"name": name.name, **smart, "temperature": temp})
     recent = max(Path("/mnt/parity/logs").glob("snapraid-*.log"), key=lambda path: path.stat().st_mtime, default=None)
     snapraid_log_at = timestamp(recent.stat().st_mtime) if recent else None
     sync_status = None
@@ -450,6 +534,11 @@ def maintenance(directory):
     if drive_readings["snapraidPassed"] is False:
         notices.append(notice("SnapRAID reported an error", "Upkeep", "offline",
                               "The latest completed sync or scrub returned a nonzero exit code.", "Review the latest SnapRAID log."))
+    for drive in drive_readings["devices"]:
+        if drive.get("criticalWarnings") or drive.get("pendingSectors") or drive.get("uncorrectableSectors"):
+            notices.append(notice(f"Drive needs review · {drive['name']}", "Upkeep", "degraded",
+                                  "The latest available SMART sample shows a critical warning or unreadable sectors.",
+                                  "Check the drive’s SMART report and verify recovery copies."))
     return {"collectedAt": utcnow().isoformat(), "aptIndexAt": timestamp(latest_index) if latest_index else None,
             "notices": notices, "backups": backups, "drives": drive_readings}
 

@@ -18,7 +18,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSingleton<LoreStore>();
 builder.Services.AddSingleton<PlannerStore>();
 builder.Services.AddSingleton<ProjectNotesWorkspace>();
-var analytics = new AnalyticsSnapshots(builder.Configuration);
+var analytics = new AnalyticsSnapshots(builder.Configuration, builder.Environment.IsDevelopment());
 
 // Authentik login
 var authority = builder.Configuration["Authentik:Authority"];
@@ -68,8 +68,8 @@ if (authentikConfigured)
     });
 }
 
-builder.Services.AddAuthorizationBuilder().AddPolicy(AnalyticsSnapshots.OwnerPolicy, policy =>
-    policy.RequireAuthenticatedUser().RequireAssertion(context => analytics.IsOwner(context.User)));
+builder.Services.AddAuthorizationBuilder().AddPolicy(AnalyticsSnapshots.AccessPolicy, policy =>
+    policy.RequireAuthenticatedUser().RequireAssertion(context => analytics.CanView(context.User)));
 builder.Services.AddCascadingAuthenticationState();
 
 var app = builder.Build();
@@ -105,8 +105,11 @@ app.MapGet("/analytics/snapshot", async (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "private, no-store";
     context.Response.Headers.XContentTypeOptions = "nosniff";
+    if (analytics.IsLocalPreview)
+        return Results.Json(new { localPreview = true });
+
     return Results.Json(await analytics.ReadAsync(context.RequestAborted));
-}).RequireAuthorization(AnalyticsSnapshots.OwnerPolicy);
+}).RequireAuthorization(AnalyticsSnapshots.AccessPolicy);
 
 app.MapGet("/login", (string? returnUrl) => authentikConfigured
     ? Results.Challenge(new AuthenticationProperties

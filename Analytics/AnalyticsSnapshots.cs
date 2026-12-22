@@ -4,14 +4,18 @@ using HiileikeHome.Planner;
 
 namespace HiileikeHome.Analytics;
 
-internal sealed class AnalyticsSnapshots(IConfiguration configuration)
+internal sealed class AnalyticsSnapshots(IConfiguration configuration, bool isDevelopment)
 {
-    internal const string OwnerPolicy = "ServerAnalyticsOwner";
+    internal const string AccessPolicy = "ServerAnalyticsAccess";
     private const int MaxSnapshotBytes = 1024 * 1024;
 
     private readonly string directory = configuration["Analytics:Directory"] ?? "/lore-data/.analytics";
 
-    internal bool IsOwner(ClaimsPrincipal user)
+    internal bool IsLocalPreview { get; } = isDevelopment && !configuration.GetSection("Analytics").Exists();
+
+    internal bool CanView(ClaimsPrincipal user) => IsLocalPreview || IsOwner(user);
+
+    private bool IsOwner(ClaimsPrincipal user)
     {
         var userKey = PlannerStore.TryGetOwnerKey(user);
         if (userKey is null)

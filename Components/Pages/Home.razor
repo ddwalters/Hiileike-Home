@@ -20,7 +20,7 @@
                     </button>
                     <nav id="home-settings" class="settings-panel" popover="auto" aria-label="Settings">
                         <div class="settings-label">Settings</div>
-                        <AuthorizeView Policy="@HiileikeHome.Analytics.AnalyticsSnapshots.OwnerPolicy" Context="analyticsAccess">
+                        <AuthorizeView Policy="@HiileikeHome.Analytics.AnalyticsSnapshots.AccessPolicy" Context="analyticsAccess">
                             <a class="settings-link settings-primary" href="/analytics">
                                 @SettingsIcon("M4 4v16h16 M8 15l4-4 3 2 5-6 M16 7h4v4")
                                 <span><strong>Analytics</strong><small>Storage, services &amp; maintenance</small></span>

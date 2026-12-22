@@ -1,5 +1,5 @@
 @page "/analytics"
-@attribute [Authorize(Policy = HiileikeHome.Analytics.AnalyticsSnapshots.OwnerPolicy)]
+@attribute [Authorize(Policy = HiileikeHome.Analytics.AnalyticsSnapshots.AccessPolicy)]
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 

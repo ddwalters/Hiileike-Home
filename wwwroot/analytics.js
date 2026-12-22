@@ -151,10 +151,18 @@ export function mount(root) {
     const canvas = byId("history-chart");
     const note = byId("history-note");
     const cutoff = Date.now() - range * 86400000;
-    const points = (data.storage?.history ?? []).filter((point) => Date.parse(point.at) >= cutoff);
+    const points = (data.health?.poolHistory ?? data.storage?.history ?? []).filter((point) => Date.parse(point.at) >= cutoff);
     canvas.hidden = points.length < 2;
-    note.textContent = points.length < 2 ? "The trend appears after two scheduled storage scans." : `Last ${range} days · ${points.length} readings`;
-    if (canvas.hidden || !canvas.clientWidth) return;
+    if (canvas.hidden) {
+      note.textContent = "The trend appears after two readings. Storage is sampled every 30 minutes.";
+      return;
+    }
+    const start = Date.parse(points[0].at), end = Date.parse(points.at(-1).at);
+    const minutes = Math.max(1, Math.round((end - start) / 60000));
+    const duration = minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.round(minutes / 60)} hr` : `${Math.round(minutes / 1440)} days`;
+    const change = Math.abs(points.at(-1).used - points[0].used);
+    note.textContent = `${points.length} readings · ${duration} recorded${change < 1e9 ? " · less than 1 GB change" : ""}`;
+    if (!canvas.clientWidth) return;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const scale = window.devicePixelRatio || 1;
     canvas.width = Math.round(width * scale);
@@ -165,7 +173,6 @@ export function mount(root) {
     const used = points.map((point) => point.used / 1e12);
     const min = Math.min(...used), max = Math.max(...used);
     const pad = Math.max((max - min) * .15, .005);
-    const start = Date.parse(points[0].at), end = Date.parse(points.at(-1).at);
     const x1 = 55, x2 = width - 10, y1 = 12, y2 = height - 25;
     const coordinates = points.map((point, index) => [
       x1 + (x2 - x1) * (Date.parse(point.at) - start) / Math.max(end - start, 1),
@@ -181,7 +188,7 @@ export function mount(root) {
       ctx.lineTo(x2, y);
       ctx.stroke();
       ctx.fillStyle = "#a0aabb";
-      ctx.fillText(`${(max + pad - (max - min + 2 * pad) * index / 2).toFixed(2)} TB`, 0, y);
+      ctx.fillText(`${(max + pad - (max - min + 2 * pad) * index / 2).toFixed(max - min < .1 ? 3 : 2)} TB`, 0, y);
     }
     ctx.beginPath();
     for (const [index, [x, y]] of coordinates.entries()) {
@@ -192,10 +199,17 @@ export function mount(root) {
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";
     ctx.stroke();
+    ctx.fillStyle = "#ed8992";
+    for (const [x, y] of [coordinates[0], coordinates.at(-1)]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 2.5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
     ctx.fillStyle = "#a0aabb";
-    ctx.fillText(new Date(start).toLocaleDateString(), x1, height - 9);
+    const labelOptions = minutes < 1440 ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" };
+    ctx.fillText(new Date(start).toLocaleString(undefined, labelOptions), x1, height - 9);
     ctx.textAlign = "right";
-    ctx.fillText(new Date(end).toLocaleDateString(), x2, height - 9);
+    ctx.fillText(new Date(end).toLocaleString(undefined, labelOptions), x2, height - 9);
     canvas.setAttribute("aria-label", `Storage used from ${used[0].toFixed(2)} to ${used.at(-1).toFixed(2)} terabytes`);
   }
 
@@ -307,8 +321,21 @@ export function mount(root) {
     } else {
       byId("drive-note").textContent = "SnapRAID log unavailable";
     }
-    byId("drive-list").innerHTML = driveReadings?.devices.length ? driveReadings.devices.map((row) =>
-      driveRow(row.name, "SMART not collected", "neutral", row.temperature == null ? "Unavailable" : row.temperature + "°C")).join("")
+    byId("drive-list").innerHTML = driveReadings?.devices.length ? driveReadings.devices.map((row) => {
+      const details = [];
+      if (row.smartAt) {
+        const stale = Date.now() - Date.parse(row.smartAt) > 90 * 60000;
+        details.push(`${stale ? "Stale SMART sample" : "SMART sampled"} · ${relative(row.smartAt)}`);
+        if (row.criticalWarnings?.length) details.push("Critical warning reported");
+        else if (Array.isArray(row.criticalWarnings)) details.push("No NVMe critical warnings");
+        if (row.pendingSectors != null) details.push(`${row.pendingSectors} pending sectors`);
+        if (row.uncorrectableSectors != null) details.push(`${row.uncorrectableSectors} uncorrectable sectors`);
+      } else {
+        details.push("No SMART sample available");
+      }
+      const attention = row.criticalWarnings?.length || row.pendingSectors || row.uncorrectableSectors;
+      return driveRow(row.name, details.join(" · "), attention ? "degraded" : "neutral", row.temperature == null ? "Unavailable" : row.temperature + "°C");
+    }).join("")
       : empty("No readable host drive measurements.");
     renderReports("notice", alerts);
   }
@@ -349,11 +376,19 @@ export function mount(root) {
       }
       if (!response.ok) throw new Error("Snapshot request failed");
       const next = await response.json();
+      if (next.localPreview) {
+        status.textContent = "Local preview · No homelab readings configured.";
+        return;
+      }
+
       const changed = (name) => data[name]?.collectedAt !== next[name]?.collectedAt;
       const storageChanged = changed("storage"), healthChanged = changed("health"), maintenanceChanged = changed("maintenance");
       data = next;
       if (storageChanged) renderStorage();
-      if (healthChanged) renderHealth();
+      if (healthChanged) {
+        renderHealth();
+        drawHistory();
+      }
       if (healthChanged || maintenanceChanged) renderMaintenance();
       byId("storage-timestamp").textContent = "mergerfs · /mnt/storage · " + updated(data.storage, 420);
       byId("health-timestamp").textContent = updated(data.health, 5);
