@@ -88,11 +88,14 @@ public sealed class PlannerStore(IWebHostEnvironment environment, IConfiguration
             await database.DisposeAsync();
     }
 
-    private static string Owner(ClaimsPrincipal user)
+    private static string Owner(ClaimsPrincipal user) => TryGetOwnerKey(user)
+        ?? throw new PlannerValidationException("Sign in with an account that has a stable user ID to open Planner.");
+
+    internal static string? TryGetOwnerKey(ClaimsPrincipal user)
     {
         var subject = user.FindFirst(ClaimTypes.NameIdentifier) ?? user.FindFirst("sub");
         if (user.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(subject?.Value))
-            throw new PlannerValidationException("Sign in with an account that has a stable user ID to open Planner.");
+            return null;
 
         var identity = JsonSerializer.Serialize(new[] { user.FindFirst("iss")?.Value ?? subject.Issuer, subject.Value });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));

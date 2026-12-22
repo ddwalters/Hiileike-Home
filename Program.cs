@@ -1,4 +1,5 @@
 using HiileikeHome.Components;
+using HiileikeHome.Analytics;
 using HiileikeHome.Lore;
 using HiileikeHome.Planner;
 using Microsoft.AspNetCore.Authentication;
@@ -17,6 +18,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddSingleton<LoreStore>();
 builder.Services.AddSingleton<PlannerStore>();
 builder.Services.AddSingleton<ProjectNotesWorkspace>();
+var analytics = new AnalyticsSnapshots(builder.Configuration);
 
 // Authentik login
 var authority = builder.Configuration["Authentik:Authority"];
@@ -37,8 +39,17 @@ var authentication = builder.Services
         options.SlidingExpiration = false;
         options.Events.OnRedirectToLogin = context =>
         {
-            if (context.Request.Path.StartsWithSegments("/lore/pictures"))
+            if (context.Request.Path.StartsWithSegments("/lore/pictures") || context.Request.Path == "/analytics/snapshot")
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            else
+                context.Response.Redirect(context.RedirectUri);
+
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            if (context.Request.Path.StartsWithSegments("/analytics"))
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
             else
                 context.Response.Redirect(context.RedirectUri);
 
@@ -57,7 +68,8 @@ if (authentikConfigured)
     });
 }
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorizationBuilder().AddPolicy(AnalyticsSnapshots.OwnerPolicy, policy =>
+    policy.RequireAuthenticatedUser().RequireAssertion(context => analytics.IsOwner(context.User)));
 builder.Services.AddCascadingAuthenticationState();
 
 var app = builder.Build();
@@ -88,6 +100,13 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
+app.MapGet("/analytics/snapshot", async (HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "private, no-store";
+    context.Response.Headers.XContentTypeOptions = "nosniff";
+    return Results.Json(await analytics.ReadAsync(context.RequestAborted));
+}).RequireAuthorization(AnalyticsSnapshots.OwnerPolicy);
 
 app.MapGet("/login", (string? returnUrl) => authentikConfigured
     ? Results.Challenge(new AuthenticationProperties

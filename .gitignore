@@ -366,3 +366,6 @@ FodyWeavers.xsd
 HiileikeHome.settings.Development.json
 
 /App_Data/
+
+# Local Codex chat attachments
+/.codex-attachments/

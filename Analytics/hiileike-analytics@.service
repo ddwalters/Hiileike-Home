@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect Hiileike Home %i analytics
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sg docker -c "/usr/bin/python3 -u %h/homelab/core/analytics/collect.py %i --output /mnt/storage/appdata/hiileikehome/lore-builder/.analytics"
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=45min

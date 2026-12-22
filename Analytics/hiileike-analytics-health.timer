@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample host, containers, and Minecraft every two minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=2min
+Unit=hiileike-analytics@health.service
+
+[Install]
+WantedBy=timers.target

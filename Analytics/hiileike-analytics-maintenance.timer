@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Hiileike Home maintenance hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=hiileike-analytics@maintenance.service
+
+[Install]
+WantedBy=timers.target

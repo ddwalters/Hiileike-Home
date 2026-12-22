@@ -1,0 +1,135 @@
+@page "/analytics"
+@attribute [Authorize(Policy = HiileikeHome.Analytics.AnalyticsSnapshots.OwnerPolicy)]
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Analytics · Hiileike</PageTitle>
+
+<div class="server-analytics" @ref="dashboard">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="console-brand" href="/" aria-label="Hiileike home">Hiileike</a>
+            <div class="topbar-actions">
+                <a href="/" class="back-link"><span data-icon="back" aria-hidden="true"></span>Home</a>
+            </div>
+        </div>
+    </header>
+    <div class="dashboard">
+        <header class="dashboard-intro">
+            <div><h1 id="analytics-heading" tabindex="-1">Analytics</h1><p>Storage, service health, and maintenance for your homelab.</p></div>
+            <div class="data-label"><span data-icon="clock" aria-hidden="true"></span><span id="analytics-status" role="status">Loading server readings…</span></div>
+        </header>
+        <section aria-label="Server at a glance" class="summary">
+            <a class="summary-tile" href="/analytics#analytics/storage">
+                <span class="summary-label"><span class="summary-icon rose" data-icon="drive" aria-hidden="true"></span>Storage used</span>
+                <span class="summary-value"><strong id="summary-used">—</strong><span id="summary-total"></span></span>
+                <span class="summary-note" id="summary-free"></span>
+            </a>
+            <a class="summary-tile" href="/analytics#analytics/services">
+                <span class="summary-label"><span class="summary-icon green" data-icon="pulse" aria-hidden="true"></span>Service health</span>
+                <span class="summary-value"><strong id="summary-services">—</strong><span> running</span></span>
+                <span class="summary-note" id="summary-service-issues"></span>
+            </a>
+            <a class="summary-tile" href="/analytics#analytics/maintenance">
+                <span class="summary-label"><span class="summary-icon amber" data-icon="shield" aria-hidden="true"></span>Maintenance</span>
+                <span class="summary-value"><strong id="summary-maintenance">—</strong><span> open notices</span></span>
+                <span class="summary-note" id="summary-security"></span>
+            </a>
+            <a class="summary-tile" href="/analytics#analytics/maintenance/backups">
+                <span class="summary-label"><span class="summary-icon cyan" data-icon="backup" aria-hidden="true"></span>Last backup</span>
+                <span class="summary-value"><strong id="summary-backup">—</strong></span>
+                <span class="summary-note" id="summary-backup-note"></span>
+            </a>
+        </section>
+
+        <nav class="section-nav" aria-label="Analytics sections">
+            <a href="/analytics#analytics/storage" data-section-link="storage" aria-current="page"><span data-icon="drive" aria-hidden="true"></span>Storage</a>
+            <a href="/analytics#analytics/services" data-section-link="services"><span data-icon="pulse" aria-hidden="true"></span>Services</a>
+            <a href="/analytics#analytics/maintenance" data-section-link="maintenance"><span data-icon="wrench" aria-hidden="true"></span>Maintenance</a>
+        </nav>
+
+        <section id="storage" class="analytics-section" aria-labelledby="storage-section-title">
+            <div class="storage-grid">
+                <article class="panel capacity">
+                    <div class="panel-heading"><div><h2 id="storage-section-title">Pool capacity</h2><p id="storage-timestamp">mergerfs · /mnt/storage</p></div><span class="panel-icon" data-icon="drive" aria-hidden="true"></span></div>
+                    <div class="capacity-body">
+                        <div class="donut" id="donut" role="img" aria-label="Storage readings unavailable"><div class="donut-center" aria-hidden="true"><strong id="donut-percent">—</strong><span>of pool used</span></div></div>
+                        <ul id="capacity-legend" class="capacity-legend"></ul>
+                    </div>
+                </article>
+                <article class="panel breakdown">
+                    <div class="panel-heading"><div><h2>What’s using space</h2><p>Expand a library to see its largest titles.</p></div><span class="panel-icon" data-icon="layers" aria-hidden="true"></span></div>
+                    <div id="storage-breakdown"></div>
+                </article>
+            </div>
+            <div class="storage-grid storage-support">
+                <article class="panel">
+                    <div class="panel-heading history-heading"><div><h2>Storage trend</h2><p id="history-note">Waiting for recorded measurements.</p></div><div class="segmented" aria-label="Storage trend time range"><button type="button" data-range="7">7d</button><button type="button" data-range="30" aria-pressed="true">30d</button><button type="button" data-range="90">90d</button></div></div>
+                    <canvas id="history-chart" class="history-chart" role="img"></canvas>
+                </article>
+                <article class="panel">
+                    <div class="panel-heading"><div><h2>Drive readings</h2><p id="drive-note">Host sensors and latest SnapRAID log.</p></div><span class="panel-icon" data-icon="drive" aria-hidden="true"></span></div>
+                    <div class="drive-list" id="drive-list"></div>
+                </article>
+            </div>
+        </section>
+
+        <section id="services" class="analytics-section" aria-labelledby="services-section-title" hidden>
+            <article class="panel host-panel">
+                <div class="panel-heading"><div><h2>Host resources</h2><p id="health-timestamp">Waiting for host readings.</p></div><span class="panel-icon" data-icon="server" aria-hidden="true"></span></div>
+                <div class="host-metrics" id="host-metrics"></div>
+            </article>
+            <article class="panel service-panel">
+                <div class="panel-heading"><div><h2 id="services-section-title">Service health</h2><p>Expand a service for recent checks and its latest report.</p></div><span class="panel-icon" data-icon="pulse" aria-hidden="true"></span></div>
+                <div id="service-filters" class="filters" aria-label="Filter services"></div>
+                <div id="service-list" class="report-list"></div>
+            </article>
+        </section>
+
+        <section id="maintenance" class="analytics-section" aria-labelledby="maintenance-section-title" hidden>
+            <div class="maintenance-grid">
+                <article class="panel">
+                    <div class="panel-heading"><div><h2 id="maintenance-section-title">Updates &amp; notices</h2><p id="maintenance-timestamp">Waiting for maintenance checks.</p></div><span class="panel-icon" data-icon="shield" aria-hidden="true"></span></div>
+                    <div id="notice-filters" class="filters" aria-label="Filter notices"></div>
+                    <div id="notice-list" class="report-list"></div>
+                </article>
+                <article class="panel" id="backups" tabindex="-1">
+                    <div class="panel-heading"><div><h2>Backups</h2><p>Job status and restore verification.</p></div><span class="panel-icon" data-icon="backup" aria-hidden="true"></span></div>
+                    <div class="drive-list" id="backup-list"></div>
+                </article>
+            </div>
+        </section>
+    </div>
+</div>
+@code {
+    private ElementReference dashboard;
+    private IJSObjectReference? module;
+    private IJSObjectReference? dashboardSession;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./analytics.js");
+        dashboardSession = await module.InvokeAsync<IJSObjectReference>("mount", dashboard);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (dashboardSession is not null)
+            {
+                await dashboardSession.InvokeVoidAsync("dispose");
+                await dashboardSession.DisposeAsync();
+            }
+
+            if (module is not null)
+                await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

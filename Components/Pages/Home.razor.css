@@ -37,22 +37,12 @@
     gap: clamp(10px, 2vw, 18px);
 }
 
-.dock {
-    grid-row: 3;
-    align-self: end;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 10px 16px;
-    padding: 24px 0 28px;
-}
-
 /* ---------- Signed-in bar (top right) ---------- */
 .session {
     position: absolute;
     top: 16px;
     right: 16px;
+    z-index: 6;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -64,7 +54,8 @@
     margin: 0;
 }
 
-.signout {
+.signout,
+.settings-toggle {
     display: inline-block;
     text-decoration: none;
     padding: 6px 12px;
@@ -79,13 +70,114 @@
 }
 
 .signout:hover,
-.signout:focus-visible {
+.signout:focus-visible,
+.settings-toggle:hover,
+.settings-toggle:focus-visible,
+.settings:has(.settings-panel:popover-open) .settings-toggle {
     border-color: var(--accent);
 }
 
-.signout:focus-visible {
+.signout:focus-visible,
+.settings-toggle:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+
+.settings {
+    position: relative;
+}
+
+.settings-toggle {
+    anchor-name: --home-settings-toggle;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--surface);
+}
+
+.settings:has(.settings-panel:popover-open) .settings-toggle {
+    color: var(--accent);
+}
+
+.settings-panel {
+    position: fixed;
+    inset: 70px 40px auto auto;
+    margin: 0;
+    width: min(296px, calc(100vw - 48px));
+    padding: 9px;
+    background: #1c222b;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    box-shadow: 0 16px 52px rgba(0, 0, 0, .6);
+}
+
+@supports (top: anchor(bottom)) {
+    .settings-panel {
+        position-anchor: --home-settings-toggle;
+        top: calc(anchor(bottom) + 10px);
+        right: anchor(right);
+    }
+}
+
+.settings-label {
+    padding: 6px 9px 8px;
+    font-size: .77rem;
+    font-weight: 650;
+}
+
+.settings-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    color: var(--text);
+    font-size: .88rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.settings-link:hover,
+.settings-link:focus-visible {
+    background: var(--surface-hover);
+}
+
+.settings-primary {
+    background: #302731;
+}
+
+.settings-primary:hover,
+.settings-primary:focus-visible {
+    background: #3a2d37;
+}
+
+.settings-primary small {
+    display: block;
+    margin-top: 2px;
+    color: #c2b5c2;
+    font-size: .73rem;
+    font-weight: 450;
+}
+
+.settings-link svg {
+    flex: none;
+}
+
+.settings-primary > svg {
+    color: var(--accent);
+}
+
+.settings-end {
+    margin-left: auto;
+    color: var(--muted);
+}
+
+.settings-panel hr {
+    margin: 7px 1px;
+    border-color: var(--border-strong);
 }
 
 /* ---------- Signed-out view: ---------- */
@@ -254,7 +346,7 @@
     color: var(--muted);
 }
 
-/* Leave room for the dropdowns above the dock when the app row is centered. */
+/* Leave room for the dropdowns when the app row is centered. */
 @media (min-width: 761px) and (min-height: 700px) and (hover: hover) and (pointer: fine) {
     .stage {
         grid-template-rows: 1fr auto 1fr;
@@ -325,42 +417,6 @@
     }
 }
 
-/* ---------- Homelab dock ---------- */
-.dock-title {
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--muted);
-}
-
-.dock-links {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-}
-
-.pill-tool {
-    justify-content: center;
-    min-height: 44px;
-    padding: 9px 16px;
-    font-size: 0.875rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-}
-
-.pill-tool:hover,
-.pill-tool:focus-visible {
-    border-color: var(--accent);
-    background: var(--surface-hover);
-    transform: translateY(-2px);
-}
-
-.pill-tool:focus-visible {
-    outline-color: var(--accent);
-}
-
 .lan-badge {
     padding: 1px 5px;
     font-size: 0.625rem;
@@ -379,23 +435,6 @@
 
     .brand {
         padding-bottom: 20px;
-    }
-
-    .dock {
-        padding: 12px 0 20px;
-    }
-
-    .dock-title {
-        display: none;
-    }
-
-    .dock-links {
-        gap: 8px;
-    }
-
-    .pill-tool {
-        padding: 8px 12px;
-        font-size: 0.8125rem;
     }
 
     .apps {
@@ -438,15 +477,6 @@
     .tile {
         padding-block: 14px 12px;
     }
-
-    .dock-links {
-        gap: 6px;
-    }
-
-    .pill-tool {
-        gap: 6px;
-        padding: 8px 9px;
-    }
 }
 
 @media (min-width: 561px) and (max-height: 500px) {
@@ -457,17 +487,14 @@
     .brand h1 {
         font-size: 2.5rem;
     }
-
-    .dock {
-        padding-block: 14px;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .tile,
     .local-dropdown,
     .pill,
-    .signout {
+    .signout,
+    .settings-toggle {
         transition: none;
     }
 }

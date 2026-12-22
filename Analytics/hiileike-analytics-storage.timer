@@ -1,0 +1,10 @@
+[Unit]
+Description=Measure Hiileike Home storage every six hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:20:00
+Persistent=true
+Unit=hiileike-analytics@storage.service
+
+[Install]
+WantedBy=timers.target
