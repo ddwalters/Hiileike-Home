@@ -2,24 +2,41 @@
 
 <PageTitle>Hiileike</PageTitle>
 
-<AuthorizeView>
-    <Authorized>
-        <div class="stage">
-
-            <div class="session">
+<div class="stage">
+    <div class="session">
+        <AuthorizeView>
+            <Authorized>
                 <form method="post" action="/logout">
                     <button type="submit" class="signout">Sign out</button>
                 </form>
-                <div class="settings">
-                    <button type="button" class="settings-toggle" popovertarget="home-settings" aria-label="Settings" title="Settings">
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                             stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M9.5 3h5l.5 2.5 2 .9 2.2-1.3 2.3 4-1.8 1.8v2.2l1.8 1.8-2.3 4-2.2-1.3-2 .9-.5 2.5h-5L9 18.5l-2-.9-2.2 1.3-2.3-4 1.8-1.8v-2.2L2.5 9.1l2.3-4L7 6.4l2-.9z" />
-                            <circle cx="12" cy="12" r="3" />
-                        </svg>
-                    </button>
-                    <nav id="home-settings" class="settings-panel" popover="auto" aria-label="Settings">
-                        <div class="settings-label">Settings</div>
+            </Authorized>
+            <NotAuthorized>
+                <a class="signout" href="/login" data-enhance-nav="false">Log in</a>
+            </NotAuthorized>
+        </AuthorizeView>
+        <div class="settings">
+            <button type="button" class="settings-toggle" popovertarget="home-settings" aria-label="Settings" title="Settings">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9.5 3h5l.5 2.5 2 .9 2.2-1.3 2.3 4-1.8 1.8v2.2l1.8 1.8-2.3 4-2.2-1.3-2 .9-.5 2.5h-5L9 18.5l-2-.9-2.2 1.3-2.3-4 1.8-1.8v-2.2L2.5 9.1l2.3-4L7 6.4l2-.9z" />
+                    <circle cx="12" cy="12" r="3" />
+                </svg>
+            </button>
+            <section id="home-settings" class="settings-panel" popover="auto" aria-label="Settings">
+                <fieldset class="theme-picker">
+                    <legend>Theme</legend>
+                    @foreach (var theme in Themes)
+                    {
+                        <label>
+                            <input type="radio" name="hiileike-theme" value="@theme.Id" checked="@(theme.Id == "cyber-grunge")" />
+                            <span class="theme-swatch @theme.Id" aria-hidden="true"></span>
+                            @theme.Name
+                        </label>
+                    }
+                </fieldset>
+                <AuthorizeView>
+                    <hr />
+                    <nav aria-label="Server tools">
                         <AuthorizeView Policy="@HiileikeHome.Analytics.AnalyticsSnapshots.AccessPolicy" Context="analyticsAccess">
                             <a class="settings-link settings-primary" href="/analytics">
                                 @SettingsIcon("M4 4v16h16 M8 15l4-4 3 2 5-6 M16 7h4v4")
@@ -41,9 +58,13 @@
                             </a>
                         }
                     </nav>
-                </div>
-            </div>
+                </AuthorizeView>
+            </section>
+        </div>
+    </div>
 
+    <AuthorizeView>
+        <Authorized>
             <header class="brand">
                 <h1>Hiileike</h1>
             </header>
@@ -85,22 +106,25 @@
                 </section>
             </div>
 
-        </div>
-    </Authorized>
-    <NotAuthorized>
-        <div class="stage signed-out">
-            <div class="session">
-                <a class="signout" href="/login" data-enhance-nav="false">Log in</a>
-            </div>
-
+        </Authorized>
+        <NotAuthorized>
             <header class="brand brand-solo">
                 <h1>Hiileike</h1>
             </header>
-        </div>
-    </NotAuthorized>
-</AuthorizeView>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>
 
 @code {
+    private static readonly (string Id, string Name)[] Themes =
+    [
+        ("cyber-grunge", "Cyber Grunge"),
+        ("cozy", "Cozy"),
+        ("maple-walnut", "Maple & Walnut"),
+        ("cocoa-rose", "Cocoa & Rose"),
+        ("olive-oak", "Olive & Oak"),
+    ];
+
     private static RenderFragment SettingsIcon(string path, int size = 18) =>
         @<svg width="@size" height="@size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

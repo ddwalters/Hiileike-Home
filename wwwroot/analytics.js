@@ -24,22 +24,21 @@ export function mount(root) {
     for (const el of container.querySelectorAll("[data-icon]:empty")) {
       const shape = paths[el.dataset.icon];
       if (!shape) continue;
-      const canvas = document.createElement("canvas");
-      canvas.width = 72;
-      canvas.height = 72;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) continue;
-      ctx.scale(3, 3);
-      ctx.strokeStyle = getComputedStyle(el).color;
-      ctx.lineWidth = 1.65;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.stroke(new Path2D(shape));
-      el.append(canvas);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.65");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", shape);
+      svg.append(path);
+      el.append(svg);
     }
   }
 
-  const colors = ["var(--rose)", "var(--amber)", "var(--violet)", "var(--green)"];
+  const colors = ["var(--rose)", "var(--amber)", "var(--violet)", "var(--chart-personal)"];
   const symbols = { Minecraft: "game", Docker: "box", Other: "cloud", Security: "shield", Backups: "backup", Updates: "wrench", Upkeep: "wrench" };
   const statuses = { healthy: "Healthy", degraded: "Degraded", offline: "Offline", running: "Running" };
   let data = { health: null, storage: null, maintenance: null };
@@ -108,9 +107,9 @@ export function mount(root) {
     const attributed = groups.reduce((sum, group) => sum + group.bytes, 0);
     const legend = [
       ...groups,
-      { name: "Other used space", bytes: Math.max(storage.used - attributed, 0), color: "#8895a8" },
-      { name: "Free to use", bytes: storage.free, color: "var(--cyan)" },
-      { name: "Filesystem reserve", bytes: storage.reserve, color: "#465368" },
+      { name: "Other used space", bytes: Math.max(storage.used - attributed, 0), color: "var(--chart-other)" },
+      { name: "Free to use", bytes: storage.free, color: "var(--chart-free)" },
+      { name: "Filesystem reserve", bytes: storage.reserve, color: "var(--chart-reserve)" },
     ];
     const percent = storage.total > 0 ? Math.round(100 * storage.used / storage.total) : 0;
     byId("donut-percent").textContent = percent + "%";
