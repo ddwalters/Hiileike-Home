@@ -1,3 +1,4 @@
+using HiileikeHome.StoryBuilder;
 using HiileikeHome.Components;
 using HiileikeHome.Analytics;
 using HiileikeHome.Lore;
@@ -39,7 +40,10 @@ var authentication = builder.Services
         options.SlidingExpiration = false;
         options.Events.OnRedirectToLogin = context =>
         {
-            if (context.Request.Path.StartsWithSegments("/lore/pictures") || context.Request.Path == "/analytics/snapshot")
+            if (context.Request.Path.StartsWithSegments("/lore/pictures")
+                || context.Request.Path == "/analytics/snapshot"
+                || context.Request.Path.StartsWithSegments("/story-builder/notes")
+                || context.Request.Path.StartsWithSegments("/story-builder/draft"))
                 context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             else
                 context.Response.Redirect(context.RedirectUri);
@@ -100,6 +104,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+app.MapStoryBuilder();
 
 app.MapGet("/analytics/snapshot", async (HttpContext context) =>
 {

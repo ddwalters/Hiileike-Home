@@ -7,17 +7,7 @@
         </svg>
     </button>
     <section id="site-settings" class="settings-panel" popover="auto" aria-label="Settings">
-        <fieldset class="theme-picker">
-            <legend>Theme</legend>
-            @foreach (var theme in Themes)
-            {
-                <label>
-                    <input type="radio" name="hiileike-theme" value="@theme.Id" checked="@(theme.Id == "cyber-grunge")" />
-                    <span class="theme-swatch @theme.Id" aria-hidden="true"></span>
-                    @theme.Name
-                </label>
-            }
-        </fieldset>
+        <hiileike-theme-picker></hiileike-theme-picker>
         <AuthorizeView>
             <hr />
             <nav aria-label="Server tools">
@@ -47,13 +37,6 @@
 </div>
 
 @code {
-    private static readonly (string Id, string Name)[] Themes =
-    [
-        ("cyber-grunge", "Cyber Grunge"),
-        ("cozy", "Cozy"),
-        ("pinky", "Pinky"),
-    ];
-
     private static RenderFragment SettingsIcon(string path, int size = 18) =>
         @<svg width="@size" height="@size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -28,7 +28,7 @@
                     @foreach (var app in Apps)
                     {
                         <div class="app">
-                            <a class="tile" href="@app.Url" target="@(app.SameTab ? null : "_blank")" rel="@(app.SameTab ? null : "noopener noreferrer")">
+                            <a class="tile" href="@app.Url" data-enhance-nav="@(app.Url == "/story-builder" ? "false" : null)" target="@(app.SameTab ? null : "_blank")" rel="@(app.SameTab ? null : "noopener noreferrer")">
                                 <span class="chip"><img src="@app.Icon" alt="" /></span>
                                 <span class="label">@app.Label</span>
                             </a>
@@ -108,6 +108,6 @@
             new("Suwayomi", "http://192.168.1.9:4567/library"),
         ]),
 
-        new("Projects", "/images/planner.png", "/planner", SameTab: true),
+        new("Story Builder", "/images/planner.png", "/story-builder", SameTab: true),
     ];
 }

@@ -1,18 +1,3 @@
-:root {
-    color-scheme: dark;
-
-    --bg: var(--cozy-bg, #12161c);
-    --surface: var(--cozy-paper, #1a1f27);
-    --surface-hover: var(--cozy-raised, #202631);
-    --surface-2: var(--cozy-paper, #1a1f27);
-    --border: var(--cozy-line, #2a3240);
-    --border-strong: var(--cozy-edge, #384255);
-    --text: var(--cozy-ink, #e6e9ef);
-    --muted: var(--cozy-muted, #8b95a5);
-    --accent: var(--cozy-accent, #e5707a);
-    --lan: var(--cozy-sage, #62c3cf);
-}
-
 html {
     min-height: 100vh;
     background-color: var(--bg);

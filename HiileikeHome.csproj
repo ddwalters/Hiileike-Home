@@ -30,4 +30,7 @@
     <EmbeddedResource Include="Lore/Database/005_category_deletion.sql" />
     <EmbeddedResource Include="Planner/Database/001_initial.sql" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="StoryBuilder/Web/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
